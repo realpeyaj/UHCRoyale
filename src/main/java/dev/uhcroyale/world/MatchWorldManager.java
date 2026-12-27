@@ -321,6 +321,12 @@ public final class MatchWorldManager {
         }
     }
 
+    public boolean isStandbyWarming() {
+        synchronized (standbyLock) {
+            return isUsable(standbyHandle) && !standbyHandle.future.isDone();
+        }
+    }
+
     public void forcePrewarmStandby(PluginConfig config) {
         synchronized (standbyLock) {
             if (standbyHandle != null && !isUsable(standbyHandle)) {

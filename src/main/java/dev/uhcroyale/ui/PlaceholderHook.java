@@ -90,8 +90,12 @@ public final class PlaceholderHook extends PlaceholderExpansion {
                 if (matchEngine.lobbyCountdown() >= 0) {
                     yield "Starting in " + matchEngine.lobbyCountdown() + "s";
                 }
+                if (phase == dev.uhcroyale.match.MatchPhase.LOBBY && plugin.worldManager().isStandbyWarming()) {
+                    yield "Generating " + plugin.worldManager().standbyProgressPercent() + "%";
+                }
                 yield "Waiting";
             }
+            case "standby" -> plugin.worldManager().standbyStatus();
             case "mode" -> {
                 int size = plugin.pluginConfig().queue().teamSize();
                 yield size <= 1 ? "Solo" : "To" + size;
