@@ -32,7 +32,9 @@ public final class GistStatsSync {
 
     private ScheduledTask syncTask;
     private volatile String lastContentJson;
+    private volatile boolean authFailed;
     private String activeGistId;
+    private String activeToken;
     private long activeIntervalSeconds = -1L;
 
     public GistStatsSync(UHCRoyale plugin, MatchEngine matchEngine, StatsStore statsStore) {
@@ -50,12 +52,17 @@ public final class GistStatsSync {
             return;
         }
         long interval = cfg.gistIntervalSeconds();
-        if (syncTask != null && cfg.gistId().equals(activeGistId) && interval == activeIntervalSeconds) {
+        if (syncTask != null && !authFailed
+            && cfg.gistId().equals(activeGistId)
+            && cfg.githubToken().equals(activeToken)
+            && interval == activeIntervalSeconds) {
             return;
         }
         stop();
         this.activeGistId = cfg.gistId();
+        this.activeToken = cfg.githubToken();
         this.activeIntervalSeconds = interval;
+        this.authFailed = false;
         this.lastContentJson = null;
         this.syncTask = Bukkit.getAsyncScheduler().runAtFixedRate(
             plugin,
@@ -73,7 +80,9 @@ public final class GistStatsSync {
             syncTask = null;
         }
         activeGistId = null;
+        activeToken = null;
         activeIntervalSeconds = -1L;
+        authFailed = false;
         lastContentJson = null;
     }
 
@@ -84,6 +93,9 @@ public final class GistStatsSync {
     }
 
     private void pushSnapshot(boolean force) {
+        if (authFailed) {
+            return;
+        }
         PluginConfig cfg = plugin.pluginConfig();
         PluginConfig.WebDashboard web = cfg.webDashboard();
         if (!web.gistSyncEnabled() || web.gistId().isBlank() || web.githubToken().isBlank()) {
@@ -109,10 +121,15 @@ public final class GistStatsSync {
                 .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 200 && response.statusCode() < 300) {
+            int code = response.statusCode();
+            if (code >= 200 && code < 300) {
                 lastContentJson = contentJson;
+            } else if (code == 401 || code == 403) {
+                authFailed = true;
+                plugin.getLogger().warning("GitHub Gist stats sync returned HTTP " + code
+                    + " — check web-dashboard.gist-sync.github-token (needs gist scope) and run /uhc reload. Pausing sync until reloaded.");
             } else {
-                plugin.getLogger().warning("GitHub Gist stats sync returned HTTP " + response.statusCode());
+                plugin.getLogger().warning("GitHub Gist stats sync returned HTTP " + code);
             }
         } catch (Exception e) {
             plugin.getLogger().warning("GitHub Gist stats sync failed: " + e.getMessage());
