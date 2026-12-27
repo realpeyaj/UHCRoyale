@@ -639,7 +639,11 @@ public final class MatchListener implements Listener {
             boolean teammate = teamManager.areTeammates(thrower.getUniqueId(), victim.getUniqueId());
             if (graceOrFrozen || (!friendlyFire && teammate)) {
                 event.setIntensity(victim, 0.0);
+            } else if (matchEngine.isNoCleanProtected(victim.getUniqueId())) {
+                event.setIntensity(victim, 0.0);
+                plugin.messages().send(thrower, "scenarios.noclean-protected", Map.of("player", victim.getName()));
             } else if (!teammate) {
+                matchEngine.clearNoClean(thrower.getUniqueId(), true);
                 matchEngine.recordCombatTag(victim.getUniqueId(), thrower.getUniqueId(), thrower.getName());
             }
         }
@@ -669,7 +673,7 @@ public final class MatchListener implements Listener {
                 return false;
             }
             boolean teammate = teamManager.areTeammates(thrower.getUniqueId(), victim.getUniqueId());
-            return graceOrFrozen || (!friendlyFire && teammate);
+            return graceOrFrozen || (!friendlyFire && teammate) || matchEngine.isNoCleanProtected(victim.getUniqueId());
         });
     }
 
@@ -694,6 +698,15 @@ public final class MatchListener implements Listener {
         if (!plugin.pluginConfig().queue().friendlyFire()
             && teamManager.areTeammates(fisher.getUniqueId(), victim.getUniqueId())) {
             event.setCancelled(true);
+            return;
+        }
+        if (matchEngine.isNoCleanProtected(victim.getUniqueId())) {
+            event.setCancelled(true);
+            plugin.messages().send(fisher, "scenarios.noclean-protected", Map.of("player", victim.getName()));
+            return;
+        }
+        if (!teamManager.areTeammates(fisher.getUniqueId(), victim.getUniqueId())) {
+            matchEngine.clearNoClean(fisher.getUniqueId(), true);
         }
     }
 
