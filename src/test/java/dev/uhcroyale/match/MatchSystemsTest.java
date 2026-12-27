@@ -203,4 +203,35 @@ final class MatchSystemsTest {
         assertTrue(teams.handleQuit(leader, true));
         assertTrue(teams.teamBySlot(5).isEmpty());
     }
+
+    @Test
+    void customizationConfigParsesRewardsLobbyItemsAndNewScenarios() {
+        var yaml = new org.bukkit.configuration.file.YamlConfiguration();
+        yaml.set("scenarios.default-enabled", List.of("cutclean", "noclean", "nofall", "bowless"));
+        yaml.set("scenarios.noclean-seconds", 20);
+        yaml.set("lobby.items.enabled", false);
+        yaml.set("lobby.items.team-slot", 2);
+        yaml.set("lobby.items.leave-slot", 7);
+        yaml.set("lobby.items.leave-material", "BARRIER");
+        yaml.set("titles.victory-fireworks", false);
+        yaml.set("discord.title", "My UHC");
+        yaml.set("discord.footer", "play.myuhc.net");
+        yaml.set("rewards.on-kill", List.of("eco give {player} 50"));
+        yaml.set("rewards.on-win", List.of("eco give {player} 500"));
+
+        var cfg = dev.uhcroyale.config.PluginConfig.load(yaml);
+        assertTrue(cfg.scenarios().defaultEnabled().contains(dev.uhcroyale.scenario.Scenario.NO_CLEAN));
+        assertTrue(cfg.scenarios().defaultEnabled().contains(dev.uhcroyale.scenario.Scenario.NO_FALL));
+        assertTrue(cfg.scenarios().defaultEnabled().contains(dev.uhcroyale.scenario.Scenario.BOWLESS));
+        assertEquals(20, cfg.scenarios().noCleanSeconds());
+        assertFalse(cfg.lobby().items().enabled());
+        assertEquals(2, cfg.lobby().items().teamSlot());
+        assertEquals(7, cfg.lobby().items().leaveSlot());
+        assertEquals("BARRIER", cfg.lobby().items().leaveMaterial());
+        assertFalse(cfg.lobby().victoryFireworks());
+        assertEquals("My UHC", cfg.discord().title());
+        assertEquals("play.myuhc.net", cfg.discord().footer());
+        assertEquals(List.of("eco give {player} 50"), cfg.rewards().onKill());
+        assertEquals(List.of("eco give {player} 500"), cfg.rewards().onWin());
+    }
 }

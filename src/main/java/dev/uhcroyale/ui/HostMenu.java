@@ -19,8 +19,8 @@ import org.bukkit.inventory.meta.ItemMeta;
 import java.util.List;
 
 /**
- * Compact 27-slot native Paper GUI for hosts to configure mode, world/deathmatch size,
- * scenarios, crates, deathmatch toggle, and match controls without memorizing commands.
+ * 45-slot native Paper GUI for hosts to configure mode, border sizes, grace timer,
+ * rules, scenarios, friendly fire, crates, deathmatch, and match controls.
  */
 public final class HostMenu {
 
@@ -36,23 +36,30 @@ public final class HostMenu {
     private static final int SLOT_MODE = 10;
     private static final int SLOT_WORLD_SIZE = 11;
     private static final int SLOT_DM_SIZE = 12;
-    private static final int SLOT_MAX_HEALTH = 13;
-    private static final int SLOT_NAT_REGEN = 14;
-    private static final int SLOT_HUNGER_DRAIN = 15;
-    private static final int SLOT_CRATES = 16;
+    private static final int SLOT_GRACE = 13;
+    private static final int SLOT_MAX_HEALTH = 14;
+    private static final int SLOT_NAT_REGEN = 15;
+    private static final int SLOT_HUNGER_DRAIN = 16;
 
-    private static final int SLOT_CUTCLEAN = 20;
-    private static final int SLOT_HASTEY = 21;
-    private static final int SLOT_OREBOOST = 22;
-    private static final int SLOT_AUTOLAPIS = 23;
-    private static final int SLOT_DM_TOGGLE = 24;
+    private static final int SLOT_CUTCLEAN = 19;
+    private static final int SLOT_HASTEY = 20;
+    private static final int SLOT_OREBOOST = 21;
+    private static final int SLOT_AUTOLAPIS = 22;
+    private static final int SLOT_NOCLEAN = 23;
+    private static final int SLOT_NOFALL = 24;
+    private static final int SLOT_BOWLESS = 25;
 
-    private static final int SLOT_START_OR_SKIP = 30;
-    private static final int SLOT_PAUSE = 31;
-    private static final int SLOT_STOP = 32;
+    private static final int SLOT_FRIENDLY_FIRE = 29;
+    private static final int SLOT_CRATES = 31;
+    private static final int SLOT_DM_TOGGLE = 33;
+
+    private static final int SLOT_START_OR_SKIP = 39;
+    private static final int SLOT_PAUSE = 40;
+    private static final int SLOT_STOP = 41;
 
     private static final int[] WORLD_RADII = {350, 500, 650, 800};
     private static final int[] DM_RADII = {60, 80, 100, 120};
+    private static final int[] GRACE_SECONDS = {300, 600, 900};
     private static final int[] TEAM_SIZES = {1, 2, 3, 4};
     private static final int[] MAX_HEALTH_PRESETS = {20, 30, 40, 60};
 
@@ -69,7 +76,7 @@ public final class HostMenu {
     public void open(Player host) {
         Holder holder = new Holder();
         Component title = plugin.messages().parse("<dark_red><bold>UHC Host</bold></dark_red> <dark_gray>│</dark_gray> <gray>Match Controls</gray>");
-        Inventory inv = Bukkit.createInventory(holder, 36, title);
+        Inventory inv = Bukkit.createInventory(holder, 45, title);
         holder.inventory = inv;
         render(inv);
         host.getScheduler().run(plugin, task -> host.openInventory(inv), null);
@@ -123,6 +130,14 @@ public final class HostMenu {
                 plugin.reloadPlugin(false);
                 plugin.sounds().play(host, SoundEffects.Cue.QUEUE_JOIN);
             }
+            case SLOT_GRACE -> {
+                int nextGrace = nextInCycle(GRACE_SECONDS, cfg.match().graceSeconds());
+                plugin.getConfig().set("match.grace-seconds", nextGrace);
+                plugin.getConfig().set("match.final-heal-seconds", nextGrace / 2);
+                plugin.saveConfig();
+                plugin.reloadPlugin(false);
+                plugin.sounds().play(host, SoundEffects.Cue.QUEUE_JOIN);
+            }
             case SLOT_MAX_HEALTH -> {
                 int curHp = (int) Math.round(cfg.rules().maxHealth());
                 int nextHp = nextInCycle(MAX_HEALTH_PRESETS, curHp);
@@ -160,6 +175,24 @@ public final class HostMenu {
             }
             case SLOT_AUTOLAPIS -> {
                 scenarioManager.toggle(Scenario.AUTO_LAPIS);
+                plugin.sounds().play(host, SoundEffects.Cue.QUEUE_JOIN);
+            }
+            case SLOT_NOCLEAN -> {
+                scenarioManager.toggle(Scenario.NO_CLEAN);
+                plugin.sounds().play(host, SoundEffects.Cue.QUEUE_JOIN);
+            }
+            case SLOT_NOFALL -> {
+                scenarioManager.toggle(Scenario.NO_FALL);
+                plugin.sounds().play(host, SoundEffects.Cue.QUEUE_JOIN);
+            }
+            case SLOT_BOWLESS -> {
+                scenarioManager.toggle(Scenario.BOWLESS);
+                plugin.sounds().play(host, SoundEffects.Cue.QUEUE_JOIN);
+            }
+            case SLOT_FRIENDLY_FIRE -> {
+                plugin.getConfig().set("queue.friendly-fire", !cfg.queue().friendlyFire());
+                plugin.saveConfig();
+                plugin.reloadPlugin(false);
                 plugin.sounds().play(host, SoundEffects.Cue.QUEUE_JOIN);
             }
             case SLOT_CRATES -> {
@@ -250,6 +283,17 @@ public final class HostMenu {
         boolean ongoing = matchEngine.phase() != MatchPhase.LOBBY;
         String nextMatchHint = ongoing ? "<yellow>Applies to next match</yellow>" : "<gray>Click to change</gray>";
 
+        int graceMin = Math.max(1, cfg.match().graceSeconds() / 60);
+        inv.setItem(SLOT_GRACE, item(
+            Material.SHIELD,
+            "<yellow><bold>Grace Timer:</bold></yellow> <white>" + graceMin + "m</white>",
+            List.of(
+                "<gray>Final Heal at:</gray> <white>" + PluginConfig.formatDuration(cfg.match().finalHealSeconds()) + "</white>",
+                "<gray>Click to cycle 5m / 10m / 15m</gray>",
+                nextMatchHint
+            )
+        ));
+
         int maxHp = (int) Math.round(cfg.rules().maxHealth());
         int hearts = maxHp / 2;
         inv.setItem(SLOT_MAX_HEALTH, item(
@@ -293,18 +337,46 @@ public final class HostMenu {
             List.of("<gray>+75% Iron, Gold & Diamond cave veins</gray>", "<gray>Click to toggle (applies to new chunks)</gray>")
         ));
 
-        boolean crates = cfg.supplyCrates().enabled();
-        inv.setItem(SLOT_CRATES, item(
-            Material.BEACON,
-            "<yellow><bold>Supply Crates:</bold></yellow> " + stateTag(crates),
-            List.of("<gray>Beacon drops in Meetup & Deathmatch</gray>", "<gray>Click to toggle</gray>")
-        ));
-
         boolean autoLapis = scenarioManager.isActive(Scenario.AUTO_LAPIS);
         inv.setItem(SLOT_AUTOLAPIS, item(
             Material.LAPIS_LAZULI,
             "<blue><bold>AutoLapis:</bold></blue> " + stateTag(autoLapis),
             List.of("<gray>Enchanting tables auto-fill Lapis</gray>", "<gray>Click to toggle</gray>")
+        ));
+
+        boolean noClean = scenarioManager.isActive(Scenario.NO_CLEAN);
+        inv.setItem(SLOT_NOCLEAN, item(
+            Material.TOTEM_OF_UNDYING,
+            "<green><bold>NoClean:</bold></green> " + stateTag(noClean),
+            List.of("<gray>" + cfg.scenarios().noCleanSeconds() + "s invulnerability after a kill</gray>", "<gray>Click to toggle</gray>")
+        ));
+
+        boolean noFall = scenarioManager.isActive(Scenario.NO_FALL);
+        inv.setItem(SLOT_NOFALL, item(
+            Material.FEATHER,
+            "<white><bold>NoFall:</bold></white> " + stateTag(noFall),
+            List.of("<gray>Disables all fall damage</gray>", "<gray>Click to toggle</gray>")
+        ));
+
+        boolean bowless = scenarioManager.isActive(Scenario.BOWLESS);
+        inv.setItem(SLOT_BOWLESS, item(
+            Material.BOW,
+            "<red><bold>Bowless:</bold></red> " + stateTag(bowless),
+            List.of("<gray>Disables crafting & shooting bows</gray>", "<gray>Click to toggle</gray>")
+        ));
+
+        boolean ff = cfg.queue().friendlyFire();
+        inv.setItem(SLOT_FRIENDLY_FIRE, item(
+            Material.IRON_SWORD,
+            "<light_purple><bold>Friendly Fire:</bold></light_purple> " + stateTag(ff),
+            List.of("<gray>Allow teammates to damage each other</gray>", "<gray>Click to toggle</gray>")
+        ));
+
+        boolean crates = cfg.supplyCrates().enabled();
+        inv.setItem(SLOT_CRATES, item(
+            Material.BEACON,
+            "<yellow><bold>Supply Crates:</bold></yellow> " + stateTag(crates),
+            List.of("<gray>Beacon drops in Meetup & Deathmatch</gray>", "<gray>Click to toggle</gray>")
         ));
 
         boolean dmEnabled = cfg.deathmatch().enabled();

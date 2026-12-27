@@ -8,7 +8,10 @@ public enum Scenario {
     CUTCLEAN("cutclean", "CutClean", "Ores drop smelted and food drops cooked."),
     HASTEYBOYS("hasteyboys", "HasteyBoys", "Crafted tools get Efficiency III and Unbreaking I."),
     ORE_BOOST("oreboost", "OreBoost", "+75% boosted Iron, Gold, and Diamond cave veins."),
-    AUTO_LAPIS("autolapis", "AutoLapis", "Enchanting tables automatically stay filled with Lapis Lazuli.");
+    AUTO_LAPIS("autolapis", "AutoLapis", "Enchanting tables automatically stay filled with Lapis Lazuli."),
+    NO_CLEAN("noclean", "NoClean", "Short post-kill invulnerability; cancelled if you attack."),
+    NO_FALL("nofall", "NoFall", "Disables all fall damage during matches."),
+    BOWLESS("bowless", "Bowless", "Disables crafting and shooting bows and crossbows.");
 
     private final String id;
     private final String displayName;

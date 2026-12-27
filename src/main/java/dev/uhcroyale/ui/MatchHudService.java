@@ -404,6 +404,10 @@ public final class MatchHudService {
                     rendered = rendered + mateInfo;
                 }
             }
+            int noCleanSec = matchEngine.noCleanRemainingSeconds(id);
+            if (noCleanSec > 0) {
+                rendered = rendered + "  <dark_gray>│</dark_gray>  <green>🛡 NoClean " + noCleanSec + "s</green>";
+            }
             sendActionBar(player, cache, rendered);
             return;
         }

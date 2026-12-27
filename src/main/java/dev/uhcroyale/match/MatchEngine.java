@@ -8,6 +8,7 @@ import dev.uhcroyale.api.event.UhcPlayerEliminateEvent;
 import dev.uhcroyale.config.Messages;
 import dev.uhcroyale.config.PluginConfig;
 import dev.uhcroyale.integration.DiscordWebhook;
+import dev.uhcroyale.scenario.Scenario;
 import dev.uhcroyale.scenario.ScenarioManager;
 import dev.uhcroyale.storage.EloCalculator;
 import dev.uhcroyale.storage.PlayerStats;
@@ -22,6 +23,8 @@ import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.FireworkEffect;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -29,8 +32,11 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.bukkit.attribute.Attribute;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.persistence.PersistentDataType;
@@ -86,6 +92,7 @@ public final class MatchEngine {
     private static final long QUEUE_COOLDOWN_MS = 1_500L;
 
     private final Map<UUID, CombatTag> combatTags = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> noCleanUntil = new ConcurrentHashMap<>();
     private final Map<UUID, Location> deathLocations = new ConcurrentHashMap<>();
     private final Map<UUID, Long> queueCooldowns = new ConcurrentHashMap<>();
 
@@ -127,6 +134,7 @@ public final class MatchEngine {
     public static final String LOBBY_ITEM_LEAVE = "leave_queue";
 
     private final NamespacedKey lobbyItemKey;
+    private final NamespacedKey victoryFireworkKey;
     private ScheduledTask tickerTask;
 
     public MatchEngine(
@@ -150,6 +158,7 @@ public final class MatchEngine {
         this.statsStore = statsStore;
         this.discordWebhook = discordWebhook;
         this.lobbyItemKey = new NamespacedKey(plugin, "lobby_item");
+        this.victoryFireworkKey = new NamespacedKey(plugin, "victory_firework");
         this.displayedBorderDiameter = plugin.pluginConfig().border().initialDiameter();
     }
 
@@ -602,8 +611,10 @@ public final class MatchEngine {
         }, null);
 
         if (taggedKill) {
-            matchKills.merge(tag.attackerId(), 1, Integer::sum);
+            int killerKills = matchKills.merge(tag.attackerId(), 1, Integer::sum);
             applyKillElo(tag.attackerId(), tag.attackerName(), id, player.getName(), cfg);
+            grantNoClean(tag.attackerId(), cfg);
+            runKillRewards(tag.attackerName(), player.getName(), killerKills, cfg);
             Player killerOnline = Bukkit.getPlayer(tag.attackerId());
             if (killerOnline != null) {
                 plugin.sounds().play(killerOnline, SoundEffects.Cue.KILL);
@@ -927,7 +938,7 @@ public final class MatchEngine {
         scatterImmunityUntilMillis = System.currentTimeMillis() + 5_000L;
         finalHealApplied = cfg.match().finalHealSeconds() <= 0 || cfg.match().finalHealSeconds() > cfg.match().graceSeconds();
         broadcastMatch("match.started", Map.of("grace", PluginConfig.formatDuration(phaseRemainingSeconds)));
-        showMatchTitle("<red><bold>UHC ROYALE</bold></red>", "<gray>Grace ends in</gray> <yellow>" + PluginConfig.formatDuration(phaseRemainingSeconds) + "</yellow>");
+        showMatchTitleKey("titles.match-start", "titles.match-start-sub", Map.of("grace", PluginConfig.formatDuration(phaseRemainingSeconds)));
         plugin.sounds().playTo(matchAudience(), SoundEffects.Cue.MATCH_START);
         if (!soloTestMatch) {
             String mode = cfg.queue().teamSize() <= 1 ? "Solo" : "To" + cfg.queue().teamSize();
@@ -975,7 +986,7 @@ public final class MatchEngine {
         setPhase(MatchPhase.PVP);
         phaseRemainingSeconds = cfg.match().pvpSeconds();
         broadcastMatch("match.pvp-enabled", Map.of("meetup", PluginConfig.formatDuration(phaseRemainingSeconds)));
-        showMatchTitle("<red><bold>PVP ENABLED</bold></red>", "<gray>Border shrinks in</gray> <yellow>" + PluginConfig.formatDuration(phaseRemainingSeconds) + "</yellow>");
+        showMatchTitleKey("titles.pvp-enabled", "titles.pvp-enabled-sub", Map.of("meetup", PluginConfig.formatDuration(phaseRemainingSeconds)));
         plugin.sounds().playTo(matchAudience(), SoundEffects.Cue.PVP_ENABLED);
     }
 
@@ -994,7 +1005,7 @@ public final class MatchEngine {
             }
         }
         broadcastMatch("match.final-heal", Map.of());
-        showMatchTitle("<green><bold>FINAL HEAL</bold></green>", "<gray>All players healed to full</gray>");
+        showMatchTitleKey("titles.final-heal", "titles.final-heal-sub", Map.of());
         plugin.sounds().playTo(matchAudience(), SoundEffects.Cue.FINAL_HEAL);
     }
 
@@ -1045,7 +1056,7 @@ public final class MatchEngine {
             if (cfg.deathmatch().enabled()) {
                 waitingForDeathmatch = true;
                 phaseRemainingSeconds = cfg.deathmatch().delayAfterBorderSeconds();
-                showMatchTitle("<dark_red><bold>DEATHMATCH SOON</bold></dark_red>", "<gray>Starting in</gray> <yellow>" + phaseRemainingSeconds + "s</yellow>");
+                showMatchTitleKey("titles.deathmatch-soon", "titles.deathmatch-soon-sub", Map.of("seconds", String.valueOf(phaseRemainingSeconds)));
             }
             return;
         }
@@ -1070,14 +1081,14 @@ public final class MatchEngine {
                 "radius", String.valueOf(targetRadius),
                 "duration", PluginConfig.formatDuration(stage.durationSeconds())
             ));
-            showMatchTitle("<red><bold>PVP ENABLED</bold></red>", "<gray>Border shrinking to</gray> <red>±" + targetRadius + "</red>");
+            showMatchTitleKey("titles.pvp-enabled", "titles.pvp-shrinking-sub", Map.of("radius", String.valueOf(targetRadius)));
             plugin.sounds().playTo(matchAudience(), SoundEffects.Cue.PVP_ENABLED);
         } else {
             broadcastMatch("match.border-shrinking", Map.of(
                 "radius", String.valueOf(targetRadius),
                 "duration", PluginConfig.formatDuration(stage.durationSeconds())
             ));
-            showMatchTitle("<dark_red><bold>MEETUP</bold></dark_red>", "<gray>Border shrinking to</gray> <red>±" + targetRadius + "</red>");
+            showMatchTitleKey("titles.meetup", "titles.meetup-sub", Map.of("radius", String.valueOf(targetRadius)));
             plugin.sounds().playTo(matchAudience(), SoundEffects.Cue.BORDER_SHRINK);
         }
     }
@@ -1112,7 +1123,7 @@ public final class MatchEngine {
             if (trigger > 0 && initialParticipantCount >= trigger * 3 && alive.size() <= trigger && alive.size() > 1) {
                 waitingForDeathmatch = true;
                 phaseRemainingSeconds = Math.min(30L, cfg.deathmatch().delayAfterBorderSeconds());
-                showMatchTitle("<dark_red><bold>DEATHMATCH SOON</bold></dark_red>", "<gray>Starting in</gray> <yellow>" + phaseRemainingSeconds + "s</yellow>");
+                showMatchTitleKey("titles.deathmatch-soon", "titles.deathmatch-soon-sub", Map.of("seconds", String.valueOf(phaseRemainingSeconds)));
                 return;
             }
         }
@@ -1147,7 +1158,7 @@ public final class MatchEngine {
             if (cfg.deathmatch().enabled()) {
                 waitingForDeathmatch = true;
                 phaseRemainingSeconds = cfg.deathmatch().delayAfterBorderSeconds();
-                showMatchTitle("<dark_red><bold>DEATHMATCH SOON</bold></dark_red>", "<gray>Starting in</gray> <yellow>" + phaseRemainingSeconds + "s</yellow>");
+                showMatchTitleKey("titles.deathmatch-soon", "titles.deathmatch-soon-sub", Map.of("seconds", String.valueOf(phaseRemainingSeconds)));
             }
         }
     }
@@ -1243,16 +1254,15 @@ public final class MatchEngine {
         if (deathmatchFreezeSeconds <= 0) {
             announceDeathmatchFight(dm);
         } else {
-            showMatchTitle("<dark_red><bold>DEATHMATCH</bold></dark_red>", "<yellow>Fight in " + deathmatchFreezeSeconds + "s...</yellow>");
+            showMatchTitleKey("titles.deathmatch-freeze", "titles.deathmatch-freeze-sub", Map.of("seconds", String.valueOf(deathmatchFreezeSeconds)));
             plugin.sounds().playTo(matchAudience(), SoundEffects.Cue.COUNTDOWN, 0.9f);
         }
     }
 
     private void announceDeathmatchFight(PluginConfig.Deathmatch dm) {
-        broadcastMatch("match.deathmatch-started", Map.of(
-            "radius", String.valueOf((int) Math.round(dm.finalDiameter() / 2.0))
-        ));
-        showMatchTitle("<dark_red><bold>FIGHT!</bold></dark_red>", "<gray>Border shrinking to</gray> <red>±" + Math.round(dm.finalDiameter() / 2.0) + "</red>");
+        String radius = String.valueOf((int) Math.round(dm.finalDiameter() / 2.0));
+        broadcastMatch("match.deathmatch-started", Map.of("radius", radius));
+        showMatchTitleKey("titles.deathmatch-fight", "titles.deathmatch-fight-sub", Map.of("radius", radius));
         plugin.sounds().playTo(matchAudience(), SoundEffects.Cue.DEATHMATCH);
     }
 
@@ -1263,7 +1273,7 @@ public final class MatchEngine {
         if (deathmatchFreezeSeconds > 0) {
             deathmatchFreezeSeconds--;
             if (deathmatchFreezeSeconds > 0) {
-                showMatchTitle("<dark_red><bold>DEATHMATCH</bold></dark_red>", "<yellow>Fight in " + deathmatchFreezeSeconds + "s...</yellow>");
+                showMatchTitleKey("titles.deathmatch-freeze", "titles.deathmatch-freeze-sub", Map.of("seconds", String.valueOf(deathmatchFreezeSeconds)));
                 float pitch = 0.85f + ((6 - Math.min(5, deathmatchFreezeSeconds)) * 0.12f);
                 plugin.sounds().playTo(matchAudience(), SoundEffects.Cue.COUNTDOWN, pitch);
                 return;
@@ -1488,8 +1498,10 @@ public final class MatchEngine {
         }
 
         if (killerId != null) {
-            matchKills.merge(killerId, 1, Integer::sum);
+            int killerKills = matchKills.merge(killerId, 1, Integer::sum);
             applyKillElo(killerId, killerName, victimId, victim.getName(), cfg);
+            grantNoClean(killerId, cfg);
+            runKillRewards(killerName, victim.getName(), killerKills, cfg);
 
             Player killerOnline = Bukkit.getPlayer(killerId);
             if (killerOnline != null) {
@@ -1609,8 +1621,10 @@ public final class MatchEngine {
         }
 
         if (activeTag != null) {
-            matchKills.merge(activeTag.attackerId(), 1, Integer::sum);
+            int killerKills = matchKills.merge(activeTag.attackerId(), 1, Integer::sum);
             applyKillElo(activeTag.attackerId(), activeTag.attackerName(), id, player.getName(), cfg);
+            grantNoClean(activeTag.attackerId(), cfg);
+            runKillRewards(activeTag.attackerName(), player.getName(), killerKills, cfg);
             Player killerOnline = Bukkit.getPlayer(activeTag.attackerId());
             if (killerOnline != null) {
                 plugin.sounds().play(killerOnline, SoundEffects.Cue.KILL);
@@ -1895,11 +1909,13 @@ public final class MatchEngine {
                 String winnerName = participantNames.getOrDefault(winnerId, "Winner");
                 int winnerKills = killsOf(winnerId);
                 awardWin(winnerId, winnerName, cfg);
+                runWinRewards(winnerName, winnerKills, cfg);
+                launchVictoryFireworks(List.of(winnerId), cfg);
                 broadcastMatch("match.winner-solo", Map.of(
                     "winner", winnerName,
                     "kills", String.valueOf(winnerKills)
                 ));
-                showMatchTitle("<gold><bold>VICTORY</bold></gold>", "<white>" + winnerName + "</white> <gray>won the UHC</gray>");
+                showMatchTitleKey("titles.victory", "titles.victory-sub", Map.of("winner", winnerName));
                 plugin.sounds().playTo(matchAudience(), SoundEffects.Cue.VICTORY);
                 List<DiscordWebhook.WinnerMember> members = List.of(
                     new DiscordWebhook.WinnerMember(winnerName, winnerKills, true)
@@ -1944,7 +1960,9 @@ public final class MatchEngine {
                 teamKills += k;
                 members.add(new DiscordWebhook.WinnerMember(memberName, k, survived));
                 awardWin(memberId, memberName, cfg);
+                runWinRewards(memberName, k, cfg);
             }
+            launchVictoryFireworks(alive, cfg);
             members.sort((a, b) -> {
                 int cmp = Integer.compare(b.kills(), a.kills());
                 if (cmp != 0) return cmp;
@@ -1961,7 +1979,7 @@ public final class MatchEngine {
             }
 
             broadcastMatch("match.winner-team", Map.of("team", historyWinner.toString()));
-            showMatchTitle("<gold><bold>VICTORY</bold></gold>", "<white>" + teamLabel + "</white> <gray>won the UHC</gray>");
+            showMatchTitleKey("titles.victory", "titles.victory-sub", Map.of("winner", teamLabel));
             plugin.sounds().playTo(matchAudience(), SoundEffects.Cue.VICTORY);
             recordCompletedMatch(cfg, historyWinner.toString(), teamLabel, teamKills, members);
             enterEndedPhase(cfg);
@@ -2163,6 +2181,7 @@ public final class MatchEngine {
         playerCoords.clear();
         participantNames.clear();
         combatTags.clear();
+        noCleanUntil.clear();
         deathLocations.clear();
         combatLogger.clear();
         supplyCrates.clearAll();
@@ -2379,6 +2398,10 @@ public final class MatchEngine {
             }
             stripLobbyItemsNow(player);
             PluginConfig cfg = plugin.pluginConfig();
+            PluginConfig.LobbyItems itemCfg = cfg.lobby().items();
+            if (!itemCfg.enabled()) {
+                return;
+            }
             if (cfg.queue().teamSize() > 1) {
                 Material bannerMat = teamManager.teamOf(id)
                     .map(TeamManager.UhcTeam::preferredSlot)
@@ -2386,16 +2409,20 @@ public final class MatchEngine {
                     .map(TeamManager::colorForSlot)
                     .map(TeamMenu::bannerForColor)
                     .orElse(Material.RED_BANNER);
-                player.getInventory().setItem(0, buildLobbyItem(
+                player.getInventory().setItem(itemCfg.teamSlot(), buildLobbyItem(
                     bannerMat,
-                    "<gold><bold>Team Selector</bold></gold> <dark_gray>(Right-Click)</dark_gray>",
+                    itemCfg.teamName(),
                     List.of("<gray>Pick a banner or manage your party</gray>"),
                     LOBBY_ITEM_TEAM
                 ));
             }
-            player.getInventory().setItem(8, buildLobbyItem(
-                Material.RED_BED,
-                "<red><bold>Leave Queue</bold></red> <dark_gray>(Right-Click)</dark_gray>",
+            Material leaveMat = Material.matchMaterial(itemCfg.leaveMaterial());
+            if (leaveMat == null || leaveMat.isAir()) {
+                leaveMat = Material.RED_BED;
+            }
+            player.getInventory().setItem(itemCfg.leaveSlot(), buildLobbyItem(
+                leaveMat,
+                itemCfg.leaveName(),
                 List.of("<gray>Leave the UHC match queue</gray>"),
                 LOBBY_ITEM_LEAVE
             ));
@@ -2498,13 +2525,143 @@ public final class MatchEngine {
         player.getActivePotionEffects().forEach(effect -> player.removePotionEffect(effect.getType()));
     }
 
-    private void showMatchTitle(String titleRaw, String subtitleRaw) {
+    public boolean isNoCleanProtected(UUID uuid) {
+        Long until = noCleanUntil.get(uuid);
+        if (until == null) {
+            return false;
+        }
+        if (System.currentTimeMillis() >= until) {
+            noCleanUntil.remove(uuid, until);
+            return false;
+        }
+        return true;
+    }
+
+    public int noCleanRemainingSeconds(UUID uuid) {
+        Long until = noCleanUntil.get(uuid);
+        if (until == null) {
+            return 0;
+        }
+        long rem = until - System.currentTimeMillis();
+        if (rem <= 0L) {
+            noCleanUntil.remove(uuid, until);
+            return 0;
+        }
+        return (int) Math.ceil(rem / 1000.0);
+    }
+
+    public void clearNoClean(UUID uuid, boolean notifyLost) {
+        if (noCleanUntil.remove(uuid) != null && notifyLost) {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p != null && p.isOnline()) {
+                plugin.messages().send(p, "scenarios.noclean-lost");
+            }
+        }
+    }
+
+    private void grantNoClean(UUID killerId, PluginConfig cfg) {
+        if (!scenarioManager.isActive(Scenario.NO_CLEAN) || !alive.contains(killerId)) {
+            return;
+        }
+        int seconds = cfg.scenarios().noCleanSeconds();
+        noCleanUntil.put(killerId, System.currentTimeMillis() + (seconds * 1000L));
+        Player killer = Bukkit.getPlayer(killerId);
+        if (killer != null && killer.isOnline()) {
+            plugin.messages().send(killer, "scenarios.noclean-gained", Map.of("seconds", String.valueOf(seconds)));
+        }
+    }
+
+    public boolean isVictoryFirework(Entity entity) {
+        return entity instanceof Firework fw
+            && fw.getPersistentDataContainer().has(victoryFireworkKey, PersistentDataType.BYTE);
+    }
+
+    private void launchVictoryFireworks(Collection<UUID> winnerIds, PluginConfig cfg) {
+        if (!cfg.lobby().victoryFireworks() || !plugin.isEnabled() || winnerIds.isEmpty()) {
+            return;
+        }
+        Color[] palette = { Color.RED, Color.ORANGE, Color.YELLOW, Color.WHITE };
+        for (UUID id : winnerIds) {
+            Player winner = Bukkit.getPlayer(id);
+            if (winner == null || !winner.isOnline()) {
+                continue;
+            }
+            for (int wave = 0; wave < 4; wave++) {
+                long delay = 4L + (wave * 18L);
+                Color primary = palette[wave % palette.length];
+                Color fade = palette[(wave + 1) % palette.length];
+                winner.getScheduler().runDelayed(plugin, t -> {
+                    if (!winner.isOnline() || !isMatchWorld(winner.getWorld())) {
+                        return;
+                    }
+                    Location spawnLoc = winner.getLocation().add(0.0, 1.0, 0.0);
+                    spawnLoc.getWorld().spawn(spawnLoc, Firework.class, fw -> {
+                        fw.getPersistentDataContainer().set(victoryFireworkKey, PersistentDataType.BYTE, (byte) 1);
+                        FireworkMeta meta = fw.getFireworkMeta();
+                        meta.addEffect(FireworkEffect.builder()
+                            .with(FireworkEffect.Type.BALL)
+                            .withColor(primary)
+                            .withFade(fade)
+                            .trail(true)
+                            .flicker(true)
+                            .build());
+                        meta.setPower(1);
+                        fw.setFireworkMeta(meta);
+                    });
+                }, null, delay);
+            }
+        }
+    }
+
+    private void runKillRewards(String killerName, String victimName, int killerKills, PluginConfig cfg) {
+        List<String> cmds = cfg.rewards().onKill();
+        if (cmds.isEmpty() || soloTestMatch || !plugin.isEnabled()) {
+            return;
+        }
+        String mode = cfg.queue().teamSize() <= 1 ? "Solo" : "To" + cfg.queue().teamSize();
+        dispatchRewardCommands(cmds, Map.of(
+            "player", killerName,
+            "victim", victimName,
+            "kills", String.valueOf(killerKills),
+            "mode", mode
+        ));
+    }
+
+    private void runWinRewards(String winnerName, int winnerKills, PluginConfig cfg) {
+        List<String> cmds = cfg.rewards().onWin();
+        if (cmds.isEmpty() || soloTestMatch || !plugin.isEnabled()) {
+            return;
+        }
+        String mode = cfg.queue().teamSize() <= 1 ? "Solo" : "To" + cfg.queue().teamSize();
+        dispatchRewardCommands(cmds, Map.of(
+            "player", winnerName,
+            "kills", String.valueOf(winnerKills),
+            "mode", mode
+        ));
+    }
+
+    private void dispatchRewardCommands(List<String> templates, Map<String, String> vars) {
+        Bukkit.getGlobalRegionScheduler().run(plugin, t -> {
+            for (String template : templates) {
+                String cmd = template.startsWith("/") ? template.substring(1) : template;
+                for (var entry : vars.entrySet()) {
+                    cmd = cmd.replace("{" + entry.getKey() + "}", entry.getValue());
+                }
+                if (!cmd.isBlank()) {
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
+                }
+            }
+        });
+    }
+
+    private void showMatchTitleKey(String titleKey, String subtitleKey, Map<String, String> vars) {
         if (!plugin.pluginConfig().lobby().titlesEnabled()) {
             return;
         }
+        Messages msg = plugin.messages();
         Title title = Title.title(
-            plugin.messages().parse(titleRaw),
-            plugin.messages().parse(subtitleRaw),
+            msg.parse(msg.raw(titleKey), vars),
+            msg.parse(msg.raw(subtitleKey), vars),
             Title.Times.times(Duration.ofMillis(200), Duration.ofMillis(1600), Duration.ofMillis(400))
         );
         for (UUID id : matchAudience()) {

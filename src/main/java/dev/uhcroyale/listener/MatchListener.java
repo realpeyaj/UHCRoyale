@@ -457,6 +457,24 @@ public final class MatchListener implements Listener {
             return;
         }
         if (matchEngine.isMatchWorld(player.getWorld())
+            && event instanceof EntityDamageByEntityEvent edbe
+            && matchEngine.isVictoryFirework(edbe.getDamager())) {
+            event.setCancelled(true);
+            return;
+        }
+        if (matchEngine.isMatchWorld(player.getWorld())
+            && event.getCause() != EntityDamageEvent.DamageCause.VOID
+            && matchEngine.isNoCleanProtected(player.getUniqueId())) {
+            event.setCancelled(true);
+            if (event instanceof EntityDamageByEntityEvent edbe) {
+                Player attacker = resolveAttacker(edbe);
+                if (attacker != null && !attacker.getUniqueId().equals(player.getUniqueId())) {
+                    plugin.messages().send(attacker, "scenarios.noclean-protected", Map.of("player", player.getName()));
+                }
+            }
+            return;
+        }
+        if (matchEngine.isMatchWorld(player.getWorld())
             && (matchEngine.phase() == MatchPhase.GRACE || matchEngine.isDeathmatchFrozen())
             && event instanceof EntityDamageByEntityEvent edbe
             && edbe.getDamager() instanceof EnderCrystal) {
@@ -490,6 +508,13 @@ public final class MatchListener implements Listener {
             event.setCancelled(true);
             return;
         }
+
+        if (matchEngine.isNoCleanProtected(victim.getUniqueId())) {
+            event.setCancelled(true);
+            plugin.messages().send(attacker, "scenarios.noclean-protected", Map.of("player", victim.getName()));
+            return;
+        }
+        matchEngine.clearNoClean(attacker.getUniqueId(), true);
 
         if (cfg.rules().nerfStrengthTwo()) {
             PotionEffect strength = attacker.getPotionEffect(PotionEffectType.STRENGTH);

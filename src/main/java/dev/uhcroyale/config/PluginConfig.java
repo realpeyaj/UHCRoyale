@@ -30,6 +30,7 @@ public record PluginConfig(
     Scoreboard scoreboard,
     Sounds sounds,
     Discord discord,
+    Rewards rewards,
     Storage storage,
     WebDashboard webDashboard
 ) {
@@ -175,7 +176,17 @@ public record PluginConfig(
     ) {}
 
     public record Scenarios(
-        Set<Scenario> defaultEnabled
+        Set<Scenario> defaultEnabled,
+        int noCleanSeconds
+    ) {}
+
+    public record LobbyItems(
+        boolean enabled,
+        int teamSlot,
+        String teamName,
+        int leaveSlot,
+        String leaveName,
+        String leaveMaterial
     ) {}
 
     public record Lobby(
@@ -185,7 +196,9 @@ public record PluginConfig(
         boolean isolateMatchChat,
         boolean isolateSpectatorChat,
         boolean titlesEnabled,
-        boolean deathLightning
+        boolean deathLightning,
+        boolean victoryFireworks,
+        LobbyItems items
     ) {}
 
     public record Staff(
@@ -291,7 +304,13 @@ public record PluginConfig(
         String webhookUrl,
         boolean announceStart,
         boolean announceEnd,
+        String title,
         String footer
+    ) {}
+
+    public record Rewards(
+        List<String> onKill,
+        List<String> onWin
     ) {}
 
     public record Sounds(
@@ -483,8 +502,23 @@ public record PluginConfig(
         for (String id : cfg.getStringList("scenarios.default-enabled")) {
             Scenario.byId(id).ifPresent(defaults::add);
         }
-        var scenarios = new Scenarios(Set.copyOf(defaults));
+        var scenarios = new Scenarios(
+            Set.copyOf(defaults),
+            Math.max(1, Math.min(60, cfg.getInt("scenarios.noclean-seconds", 15)))
+        );
 
+        String leaveMatName = cfg.getString("lobby.items.leave-material", "RED_BED").trim().toUpperCase(Locale.ROOT);
+        if (leaveMatName.isEmpty()) {
+            leaveMatName = "RED_BED";
+        }
+        var lobbyItems = new LobbyItems(
+            cfg.getBoolean("lobby.items.enabled", true),
+            Math.max(0, Math.min(8, cfg.getInt("lobby.items.team-slot", 0))),
+            cfg.getString("lobby.items.team-name", "<gold><bold>Team Selector</bold></gold> <dark_gray>(Right-Click)</dark_gray>"),
+            Math.max(0, Math.min(8, cfg.getInt("lobby.items.leave-slot", 8))),
+            cfg.getString("lobby.items.leave-name", "<red><bold>Leave Queue</bold></red> <dark_gray>(Right-Click)</dark_gray>"),
+            leaveMatName
+        );
         var lobby = new Lobby(
             cfg.getBoolean("lobby.protect-world", true),
             cfg.getBoolean("lobby.teleport-on-join", true),
@@ -492,7 +526,9 @@ public record PluginConfig(
             cfg.getBoolean("chat.isolate-match-chat", true),
             cfg.getBoolean("chat.isolate-spectator-chat", true),
             cfg.getBoolean("titles.enabled", true),
-            cfg.getBoolean("titles.death-lightning", true)
+            cfg.getBoolean("titles.death-lightning", true),
+            cfg.getBoolean("titles.victory-fireworks", true),
+            lobbyItems
         );
 
         Set<Material> ores = EnumSet.noneOf(Material.class);
@@ -571,7 +607,13 @@ public record PluginConfig(
             cfg.getString("discord.webhook-url", ""),
             cfg.getBoolean("discord.announce-start", true),
             cfg.getBoolean("discord.announce-end", true),
+            cfg.getString("discord.title", "UHC ROYALE"),
             cfg.getString("discord.footer", "UHC ROYALE")
+        );
+
+        var rewards = new Rewards(
+            cfg.getStringList("rewards.on-kill").stream().map(String::trim).filter(s -> !s.isEmpty()).toList(),
+            cfg.getStringList("rewards.on-win").stream().map(String::trim).filter(s -> !s.isEmpty()).toList()
         );
 
         var storage = new Storage(
@@ -594,7 +636,7 @@ public record PluginConfig(
             cfg.getString("web-dashboard.gist-sync.github-token", "").trim(),
             Math.max(15L, cfg.getLong("web-dashboard.gist-sync.interval-seconds", 60L))
         );
-        return new PluginConfig(worlds, queue, match, border, deathmatch, supplyCrates, rules, scenarios, lobby, staff, elo, nametags, tablist, actionBar, scoreboard, sounds, discord, storage, webDashboard);
+        return new PluginConfig(worlds, queue, match, border, deathmatch, supplyCrates, rules, scenarios, lobby, staff, elo, nametags, tablist, actionBar, scoreboard, sounds, discord, rewards, storage, webDashboard);
     }
 
     public static String formatDuration(long totalSeconds) {

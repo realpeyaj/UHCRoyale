@@ -45,8 +45,9 @@ public final class DiscordWebhook {
             new EmbedField("Players", String.valueOf(players), true),
             new EmbedField("Border", "±" + borderRadius, true)
         );
-        String footer = (cfg.footer() != null && !cfg.footer().isBlank()) ? cfg.footer() : "UHC ROYALE";
-        sendEmbed(cfg.webhookUrl(), "UHC ROYALE — Match Started", null, fields, footer, BRAND_COLOR_RED, null);
+        String title = (cfg.title() != null && !cfg.title().isBlank()) ? cfg.title() : "UHC ROYALE";
+        String footer = (cfg.footer() != null && !cfg.footer().isBlank()) ? cfg.footer() : title;
+        sendEmbed(cfg.webhookUrl(), title + " — Match Started", null, fields, footer, BRAND_COLOR_RED, null);
     }
 
     public void announceMatchEnd(
@@ -114,8 +115,9 @@ public final class DiscordWebhook {
             fields.add(new EmbedField("Top Killers", top.toString(), false));
         }
 
-        String footer = (cfg.footer() != null && !cfg.footer().isBlank()) ? cfg.footer() : "UHC ROYALE";
-        sendEmbed(cfg.webhookUrl(), "UHC ROYALE — Match Results", description, fields, footer, VICTORY_COLOR_GOLD, thumbnailUrl);
+        String title = (cfg.title() != null && !cfg.title().isBlank()) ? cfg.title() : "UHC ROYALE";
+        String footer = (cfg.footer() != null && !cfg.footer().isBlank()) ? cfg.footer() : title;
+        sendEmbed(cfg.webhookUrl(), title + " — Match Results", description, fields, footer, VICTORY_COLOR_GOLD, thumbnailUrl);
     }
 
     private void sendEmbed(

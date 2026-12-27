@@ -150,15 +150,25 @@ scenarios:
     - hasteyboys
     - oreboost
     - autolapis
+  # Invulnerability duration in seconds when NoClean scenario is enabled
+  noclean-seconds: 15
 
 lobby:
   protect-world: true
   teleport-on-join: true
   reset-player-on-join: true
+  items:
+    enabled: true
+    team-slot: 0
+    team-name: "<gold><bold>Team Selector</bold></gold> <dark_gray>(Right-Click)</dark_gray>"
+    leave-slot: 8
+    leave-name: "<red><bold>Leave Queue</bold></red> <dark_gray>(Right-Click)</dark_gray>"
+    leave-material: RED_BED
 
 titles:
   enabled: true
   death-lightning: true
+  victory-fireworks: true
 
 chat:
   isolate-match-chat: true
@@ -214,7 +224,7 @@ scoreboard:
   hide-numbers: true
   title: "<red><bold>UHC ROYALE</bold></red>"
   lobby-lines:
-    - "<gray>{date}</gray> <dark_gray>{clock} PH</dark_gray>"
+    - "<gray>{date}</gray> <dark_gray>{clock}</dark_gray>"
     - ""
     - "<white>Players:</white> <green>{queue}/{max}</green>"
     - "<white>{status_label}</white> <green>{status}</green>"
@@ -224,9 +234,9 @@ scoreboard:
     - "<white>Top ELO</white>"
     - "{top_elo_rows}"
     - ""
-    - "<yellow>ip: mc-uhc.peyaj.lol</yellow>"
+    - "<yellow>play.example.com</yellow>"
   match-lines:
-    - "<gray>{date}</gray> <dark_gray>{clock} PH</dark_gray>"
+    - "<gray>{date}</gray> <dark_gray>{clock}</dark_gray>"
     - ""
     - "<white>{phase_label}</white>"
     - "<green>{time}</green>"
@@ -237,7 +247,7 @@ scoreboard:
     - "{stats_row}"
     - "<white>Border:</white> <green>±{border_radius}</green>"
     - ""
-    - "<yellow>ip: mc-uhc.peyaj.lol</yellow>"
+    - "<yellow>play.example.com</yellow>"
 
 sounds:
   enabled: true
@@ -261,7 +271,14 @@ discord:
   webhook-url: ""
   announce-start: true
   announce-end: true
+  title: "UHC ROYALE"
   footer: "UHC ROYALE"
+
+rewards:
+  # Optional console commands executed on kill or win (empty = disabled).
+  # Placeholders: {player}, {kills}, {mode} (plus {victim} on kill)
+  on-kill: []
+  on-win: []
 
 storage:
   # sqlite (default, zero-setup) or mysql (MySQL / MariaDB for multi-server networks)

@@ -16,7 +16,9 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.enchantment.EnchantItemEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
@@ -108,17 +110,52 @@ public final class ScenarioListener implements Listener {
         if (!(event.getView().getPlayer() instanceof Player player)) {
             return;
         }
-        if (!matchEngine.isMatchWorld(player.getWorld()) || !scenarioManager.isActive(Scenario.HASTEYBOYS)) {
+        if (!matchEngine.isMatchWorld(player.getWorld())) {
             return;
         }
         ItemStack result = event.getInventory().getResult();
-        if (result == null || !isHasteyTool(result.getType())) {
+        if (result == null) {
+            return;
+        }
+        if (scenarioManager.isActive(Scenario.BOWLESS)
+            && (result.getType() == Material.BOW || result.getType() == Material.CROSSBOW)) {
+            event.getInventory().setResult(null);
+            return;
+        }
+        if (!scenarioManager.isActive(Scenario.HASTEYBOYS) || !isHasteyTool(result.getType())) {
             return;
         }
         ItemStack enchanted = result.clone();
         enchanted.addUnsafeEnchantment(Enchantment.EFFICIENCY, 3);
         enchanted.addUnsafeEnchantment(Enchantment.UNBREAKING, 1);
         event.getInventory().setResult(enchanted);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBowShoot(EntityShootBowEvent event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (!matchEngine.isMatchWorld(player.getWorld()) || !scenarioManager.isActive(Scenario.BOWLESS)) {
+            return;
+        }
+        event.setCancelled(true);
+        plugin.messages().send(player, "scenarios.bowless-blocked");
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onFallDamage(EntityDamageEvent event) {
+        if (event.getCause() != EntityDamageEvent.DamageCause.FALL) {
+            return;
+        }
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (matchEngine.isMatchWorld(player.getWorld())
+            && matchEngine.phase().isActiveMatch()
+            && scenarioManager.isActive(Scenario.NO_FALL)) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
