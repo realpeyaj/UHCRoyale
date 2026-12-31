@@ -26,7 +26,7 @@
     </td>
     <td width="50%" valign="top">
       <strong>Scenarios &amp; Supply Crates</strong><br />
-      Includes CutClean, HasteyBoys, OreBoost, AutoLapis, Golden Heads, and Beacon Crates in <code>config.yml</code>.
+      Includes CutClean, HasteyBoys, OreBoost, AutoLapis, LightApple, NoClean, NoFall, Bowless, Golden Heads, and Crates in <code>config.yml</code>.
     </td>
   </tr>
   <tr>
