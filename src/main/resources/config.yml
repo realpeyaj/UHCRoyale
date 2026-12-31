@@ -123,6 +123,12 @@ rules:
   hunger-drain: true
   apple-drop-rate: 0.025
   flint-drop-rate: 0.25
+  # Chance (0.0-1.0) for mined gold ore to drop +1 bonus ingot/raw gold (Silk Touch safe)
+  gold-bonus-drop-chance: 0.5
+  # Emerald ore drops a random Level 1 enchanted book (Silk Touch safe)
+  emerald-book-drops: true
+  # Lapis ore drops bonus XP + Bottle o' Enchanting when AutoLapis is active (Silk Touch safe)
+  lapis-exp-ore: true
   nerf-strength-two: true
   bow-hit-health-feedback: true
   allow-spectators: true
@@ -150,6 +156,7 @@ scenarios:
     - hasteyboys
     - oreboost
     - autolapis
+    - lightapple
   # Invulnerability duration in seconds when NoClean scenario is enabled
   noclean-seconds: 15
 

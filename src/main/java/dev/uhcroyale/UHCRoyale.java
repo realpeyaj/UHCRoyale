@@ -53,6 +53,7 @@ public final class UHCRoyale extends JavaPlugin {
     private ScenarioManager scenarioManager;
     private CombatLogger combatLogger;
     private GoldenHeadRecipe goldenHeadRecipe;
+    private org.bukkit.NamespacedKey lightAppleRecipeKey;
     private StaffManager staffManager;
     private MatchEngine matchEngine;
     private ScoreboardService scoreboardService;
@@ -93,6 +94,7 @@ public final class UHCRoyale extends JavaPlugin {
         this.combatLogger = new CombatLogger();
         this.goldenHeadRecipe = new GoldenHeadRecipe(this);
         this.goldenHeadRecipe.register(pluginConfig.rules().goldenHead(), messages);
+        this.lightAppleRecipeKey = registerLightAppleRecipe();
         this.supplyCrateManager = new SupplyCrateManager(this, deathmatchArena, goldenHeadRecipe);
 
         this.staffManager = new StaffManager(this);
@@ -227,6 +229,10 @@ public final class UHCRoyale extends JavaPlugin {
         }
         if (goldenHeadRecipe != null) {
             goldenHeadRecipe.unregister();
+        }
+        if (lightAppleRecipeKey != null) {
+            Bukkit.removeRecipe(lightAppleRecipeKey);
+            lightAppleRecipeKey = null;
         }
         if (statsStore != null) {
             statsStore.close();
@@ -394,6 +400,23 @@ public final class UHCRoyale extends JavaPlugin {
         if (missing) {
             saveConfig();
         }
+    }
+
+    public org.bukkit.NamespacedKey lightAppleRecipeKey() {
+        return lightAppleRecipeKey;
+    }
+
+    private org.bukkit.NamespacedKey registerLightAppleRecipe() {
+        org.bukkit.NamespacedKey key = new org.bukkit.NamespacedKey(this, "light_apple");
+        Bukkit.removeRecipe(key);
+        org.bukkit.inventory.ShapedRecipe recipe = new org.bukkit.inventory.ShapedRecipe(
+            key, new org.bukkit.inventory.ItemStack(org.bukkit.Material.GOLDEN_APPLE)
+        );
+        recipe.shape(" G ", "GAG", " G ");
+        recipe.setIngredient('G', org.bukkit.Material.GOLD_INGOT);
+        recipe.setIngredient('A', org.bukkit.Material.APPLE);
+        Bukkit.addRecipe(recipe);
+        return key;
     }
 
     private void registerCommand(String name, Object handler) {

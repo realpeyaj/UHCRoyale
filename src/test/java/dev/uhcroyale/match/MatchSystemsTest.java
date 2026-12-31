@@ -207,7 +207,10 @@ final class MatchSystemsTest {
     @Test
     void customizationConfigParsesRewardsLobbyItemsAndNewScenarios() {
         var yaml = new org.bukkit.configuration.file.YamlConfiguration();
-        yaml.set("scenarios.default-enabled", List.of("cutclean", "noclean", "nofall", "bowless"));
+        yaml.set("scenarios.default-enabled", List.of("cutclean", "lightapple", "noclean", "nofall", "bowless"));
+        yaml.set("rules.gold-bonus-drop-chance", 0.5);
+        yaml.set("rules.emerald-book-drops", true);
+        yaml.set("rules.lapis-exp-ore", true);
         yaml.set("scenarios.noclean-seconds", 20);
         yaml.set("lobby.items.enabled", false);
         yaml.set("lobby.items.team-slot", 2);
@@ -220,9 +223,13 @@ final class MatchSystemsTest {
         yaml.set("rewards.on-win", List.of("eco give {player} 500"));
 
         var cfg = dev.uhcroyale.config.PluginConfig.load(yaml);
+        assertTrue(cfg.scenarios().defaultEnabled().contains(dev.uhcroyale.scenario.Scenario.LIGHT_APPLE));
         assertTrue(cfg.scenarios().defaultEnabled().contains(dev.uhcroyale.scenario.Scenario.NO_CLEAN));
         assertTrue(cfg.scenarios().defaultEnabled().contains(dev.uhcroyale.scenario.Scenario.NO_FALL));
         assertTrue(cfg.scenarios().defaultEnabled().contains(dev.uhcroyale.scenario.Scenario.BOWLESS));
+        assertEquals(0.5, cfg.rules().goldBonusDropChance());
+        assertTrue(cfg.rules().emeraldBookDrops());
+        assertTrue(cfg.rules().lapisExpOre());
         assertEquals(20, cfg.scenarios().noCleanSeconds());
         assertFalse(cfg.lobby().items().enabled());
         assertEquals(2, cfg.lobby().items().teamSlot());

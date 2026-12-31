@@ -41,6 +41,10 @@ public final class OreBoostPopulator extends BlockPopulator {
         int diamondVeins = 2 + (random.nextBoolean() ? 1 : 0); // avg 2.5 extra veins/chunk (~+75%)
         placeVeins(region, random, baseX, baseZ, minY, Math.min(maxY, 14), diamondVeins, 3, 6, Material.DIAMOND_ORE, Material.DEEPSLATE_DIAMOND_ORE, true);
         placeVeins(region, random, baseX, baseZ, Math.max(minY, 0), maxY, 4, 5, 9, Material.COAL_ORE, Material.DEEPSLATE_COAL_ORE, false);
+        // Sprinkle rare 1-2 block Emerald Ore veins across caves in all biomes for Level 1 book drops
+        if (random.nextDouble() < 0.35) {
+            placeVeins(region, random, baseX, baseZ, Math.max(minY, -32), Math.min(maxY, 48), 1, 1, 2, Material.EMERALD_ORE, Material.DEEPSLATE_EMERALD_ORE, true);
+        }
     }
 
     private static void placeVeins(

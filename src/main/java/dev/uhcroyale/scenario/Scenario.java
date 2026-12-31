@@ -9,6 +9,7 @@ public enum Scenario {
     HASTEYBOYS("hasteyboys", "HasteyBoys", "Crafted tools get Efficiency III and Unbreaking I."),
     ORE_BOOST("oreboost", "OreBoost", "+75% boosted Iron, Gold, and Diamond cave veins."),
     AUTO_LAPIS("autolapis", "AutoLapis", "Enchanting tables automatically stay filled with Lapis Lazuli."),
+    LIGHT_APPLE("lightapple", "LightApple", "Craft Golden Apples with 4 Gold Ingots in a plus (+) pattern."),
     NO_CLEAN("noclean", "NoClean", "Short post-kill invulnerability; cancelled if you attack."),
     NO_FALL("nofall", "NoFall", "Disables all fall damage during matches."),
     BOWLESS("bowless", "Bowless", "Disables crafting and shooting bows and crossbows.");

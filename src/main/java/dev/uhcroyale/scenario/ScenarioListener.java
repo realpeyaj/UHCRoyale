@@ -3,6 +3,7 @@ package dev.uhcroyale.scenario;
 import dev.uhcroyale.UHCRoyale;
 import dev.uhcroyale.match.MatchEngine;
 import dev.uhcroyale.world.OreBoostPopulator;
+import org.bukkit.Keyed;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -25,13 +26,16 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
+import org.bukkit.event.inventory.PrepareSmithingEvent;
 import org.bukkit.event.world.WorldInitEvent;
 import org.bukkit.inventory.EnchantingInventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 public final class ScenarioListener implements Listener {
 
@@ -64,26 +68,63 @@ public final class ScenarioListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
         Block block = event.getBlock();
-        if (!matchEngine.isMatchWorld(block.getWorld()) || !scenarioManager.isActive(Scenario.CUTCLEAN)) {
+        if (!matchEngine.isMatchWorld(block.getWorld())) {
             return;
         }
-        Material smelted = smeltedOre(block.getType());
-        if (smelted != null) {
-            Player player = event.getPlayer();
-            ItemStack tool = player.getInventory().getItemInMainHand();
-            var naturalDrops = block.getDrops(tool, player);
-            if (naturalDrops.isEmpty() || tool.containsEnchantment(Enchantment.SILK_TOUCH)) {
+        Player player = event.getPlayer();
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        if (tool.containsEnchantment(Enchantment.SILK_TOUCH)) {
+            return;
+        }
+
+        Material type = block.getType();
+        var rules = plugin.pluginConfig().rules();
+        Location dropLoc = block.getLocation().add(0.5, 0.5, 0.5);
+
+        if ((type == Material.EMERALD_ORE || type == Material.DEEPSLATE_EMERALD_ORE) && rules.emeraldBookDrops()) {
+            if (block.getDrops(tool, player).isEmpty()) {
                 return;
             }
-            int amount = 0;
-            for (ItemStack drop : naturalDrops) {
-                amount += drop.getAmount();
+            event.setDropItems(false);
+            block.getWorld().dropItemNaturally(dropLoc, randomTierOneBook());
+            return;
+        }
+
+        if ((type == Material.LAPIS_ORE || type == Material.DEEPSLATE_LAPIS_ORE)
+            && rules.lapisExpOre() && scenarioManager.isActive(Scenario.AUTO_LAPIS)) {
+            if (block.getDrops(tool, player).isEmpty()) {
+                return;
             }
             event.setDropItems(false);
             event.setExpToDrop(0);
-            Location dropLoc = block.getLocation().add(0.5, 0.5, 0.5);
-            block.getWorld().dropItemNaturally(dropLoc, new ItemStack(smelted, Math.max(1, amount)));
-            block.getWorld().spawn(dropLoc, ExperienceOrb.class, orb -> orb.setExperience(2));
+            int xp = ThreadLocalRandom.current().nextInt(12, 17);
+            block.getWorld().spawn(dropLoc, ExperienceOrb.class, orb -> orb.setExperience(xp));
+            block.getWorld().dropItemNaturally(dropLoc, new ItemStack(Material.EXPERIENCE_BOTTLE, 1));
+            return;
+        }
+
+        boolean isGoldOre = type == Material.GOLD_ORE || type == Material.DEEPSLATE_GOLD_ORE;
+        int bonusGold = (isGoldOre && rules.goldBonusDropChance() > 0.0
+            && ThreadLocalRandom.current().nextDouble() < rules.goldBonusDropChance()) ? 1 : 0;
+
+        if (scenarioManager.isActive(Scenario.CUTCLEAN)) {
+            Material smelted = smeltedOre(type);
+            if (smelted != null) {
+                var naturalDrops = block.getDrops(tool, player);
+                if (naturalDrops.isEmpty()) {
+                    return;
+                }
+                int amount = 0;
+                for (ItemStack drop : naturalDrops) {
+                    amount += drop.getAmount();
+                }
+                event.setDropItems(false);
+                event.setExpToDrop(0);
+                block.getWorld().dropItemNaturally(dropLoc, new ItemStack(smelted, Math.max(1, amount) + bonusGold));
+                block.getWorld().spawn(dropLoc, ExperienceOrb.class, orb -> orb.setExperience(2));
+            }
+        } else if (bonusGold > 0 && !block.getDrops(tool, player).isEmpty()) {
+            block.getWorld().dropItemNaturally(dropLoc, new ItemStack(Material.RAW_GOLD, bonusGold));
         }
     }
 
@@ -110,7 +151,15 @@ public final class ScenarioListener implements Listener {
         if (!(event.getView().getPlayer() instanceof Player player)) {
             return;
         }
-        if (!matchEngine.isMatchWorld(player.getWorld())) {
+        boolean inMatch = matchEngine.isMatchWorld(player.getWorld());
+        if (event.getRecipe() instanceof Keyed keyed
+            && keyed.getKey().equals(plugin.lightAppleRecipeKey())) {
+            if (!inMatch || !scenarioManager.isActive(Scenario.LIGHT_APPLE)) {
+                event.getInventory().setResult(null);
+            }
+            return;
+        }
+        if (!inMatch) {
             return;
         }
         ItemStack result = event.getInventory().getResult();
@@ -125,10 +174,22 @@ public final class ScenarioListener implements Listener {
         if (!scenarioManager.isActive(Scenario.HASTEYBOYS) || !isHasteyTool(result.getType())) {
             return;
         }
-        ItemStack enchanted = result.clone();
-        enchanted.addUnsafeEnchantment(Enchantment.EFFICIENCY, 3);
-        enchanted.addUnsafeEnchantment(Enchantment.UNBREAKING, 1);
-        event.getInventory().setResult(enchanted);
+        event.getInventory().setResult(applyTierHasteyEnchants(result));
+    }
+
+    @EventHandler(priority = EventPriority.NORMAL)
+    public void onPrepareSmithing(PrepareSmithingEvent event) {
+        if (!(event.getView().getPlayer() instanceof Player player)) {
+            return;
+        }
+        if (!matchEngine.isMatchWorld(player.getWorld()) || !scenarioManager.isActive(Scenario.HASTEYBOYS)) {
+            return;
+        }
+        ItemStack result = event.getResult();
+        if (result == null || !isHasteyTool(result.getType())) {
+            return;
+        }
+        event.setResult(applyTierHasteyEnchants(result));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -261,6 +322,52 @@ public final class ScenarioListener implements Listener {
             case POTATO -> Material.BAKED_POTATO;
             default -> null;
         };
+    }
+
+    private static ItemStack applyTierHasteyEnchants(ItemStack result) {
+        String name = result.getType().name();
+        int effLevel;
+        int unbrLevel;
+        if (name.startsWith("NETHERITE_")) {
+            effLevel = 5;
+            unbrLevel = 3;
+        } else if (name.startsWith("DIAMOND_")) {
+            effLevel = 4;
+            unbrLevel = 2;
+        } else if (name.startsWith("IRON_") || name.startsWith("GOLDEN_")) {
+            effLevel = 3;
+            unbrLevel = 1;
+        } else {
+            effLevel = 2;
+            unbrLevel = 1;
+        }
+        ItemStack enchanted = result.clone();
+        if (enchanted.getEnchantmentLevel(Enchantment.EFFICIENCY) < effLevel) {
+            enchanted.addUnsafeEnchantment(Enchantment.EFFICIENCY, effLevel);
+        }
+        if (enchanted.getEnchantmentLevel(Enchantment.UNBREAKING) < unbrLevel) {
+            enchanted.addUnsafeEnchantment(Enchantment.UNBREAKING, unbrLevel);
+        }
+        return enchanted;
+    }
+
+    private static ItemStack randomTierOneBook() {
+        int roll = ThreadLocalRandom.current().nextInt(5);
+        Enchantment ench;
+        int level;
+        switch (roll) {
+            case 0 -> { ench = Enchantment.SHARPNESS; level = 1; }
+            case 1 -> { ench = Enchantment.PROTECTION; level = 1; }
+            case 2 -> { ench = Enchantment.POWER; level = 1; }
+            case 3 -> { ench = Enchantment.EFFICIENCY; level = 2; }
+            default -> { ench = Enchantment.UNBREAKING; level = 1; }
+        }
+        ItemStack book = new ItemStack(Material.ENCHANTED_BOOK, 1);
+        if (book.getItemMeta() instanceof EnchantmentStorageMeta meta) {
+            meta.addStoredEnchant(ench, level, true);
+            book.setItemMeta(meta);
+        }
+        return book;
     }
 
     private static boolean isHasteyTool(Material type) {

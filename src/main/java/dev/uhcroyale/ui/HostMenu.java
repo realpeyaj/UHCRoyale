@@ -49,9 +49,10 @@ public final class HostMenu {
     private static final int SLOT_NOFALL = 24;
     private static final int SLOT_BOWLESS = 25;
 
-    private static final int SLOT_FRIENDLY_FIRE = 29;
-    private static final int SLOT_CRATES = 31;
-    private static final int SLOT_DM_TOGGLE = 33;
+    private static final int SLOT_LIGHTAPPLE = 28;
+    private static final int SLOT_FRIENDLY_FIRE = 30;
+    private static final int SLOT_CRATES = 32;
+    private static final int SLOT_DM_TOGGLE = 34;
 
     private static final int SLOT_START_OR_SKIP = 39;
     private static final int SLOT_PAUSE = 40;
@@ -187,6 +188,10 @@ public final class HostMenu {
             }
             case SLOT_BOWLESS -> {
                 scenarioManager.toggle(Scenario.BOWLESS);
+                plugin.sounds().play(host, SoundEffects.Cue.QUEUE_JOIN);
+            }
+            case SLOT_LIGHTAPPLE -> {
+                scenarioManager.toggle(Scenario.LIGHT_APPLE);
                 plugin.sounds().play(host, SoundEffects.Cue.QUEUE_JOIN);
             }
             case SLOT_FRIENDLY_FIRE -> {
@@ -327,7 +332,7 @@ public final class HostMenu {
         inv.setItem(SLOT_HASTEY, item(
             Material.DIAMOND_PICKAXE,
             "<gold><bold>HasteyBoys:</bold></gold> " + stateTag(hastey),
-            List.of("<gray>Crafted tools get Eff III + Unbr I</gray>", "<gray>Click to toggle</gray>")
+            List.of("<gray>Crafted tools scale Eff II–V & Unbr I–III by tier</gray>", "<gray>Click to toggle</gray>")
         ));
 
         boolean oreBoost = scenarioManager.isActive(Scenario.ORE_BOOST);
@@ -363,6 +368,13 @@ public final class HostMenu {
             Material.BOW,
             "<red><bold>Bowless:</bold></red> " + stateTag(bowless),
             List.of("<gray>Disables crafting & shooting bows</gray>", "<gray>Click to toggle</gray>")
+        ));
+
+        boolean lightApple = scenarioManager.isActive(Scenario.LIGHT_APPLE);
+        inv.setItem(SLOT_LIGHTAPPLE, item(
+            Material.GOLDEN_APPLE,
+            "<gold><bold>LightApple:</bold></gold> " + stateTag(lightApple),
+            List.of("<gray>Craft Golden Apples with 4 Gold (+ pattern)</gray>", "<gray>Click to toggle</gray>")
         ));
 
         boolean ff = cfg.queue().friendlyFire();
