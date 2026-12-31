@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "dev.uhcroyale"
-version = "1.2"
+version = "1.3"
 
 java {
     toolchain {
